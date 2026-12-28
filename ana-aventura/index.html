@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, viewport-fit=cover, user-scalable=no, initial-scale=1.0">
+		<title>Las Aventuras de Ana</title>
+		<meta name="robots" content="noindex, noimageindex">
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #102532;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<style>
+#gate {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 1.5rem;
+	box-sizing: border-box;
+	overflow: auto;
+	touch-action: auto;
+	background: #102532;
+	color: #f5fcff;
+	font-family: system-ui, 'Noto Sans', Arial, sans-serif;
+	text-align: center;
+}
+#gate form { margin: auto; width: 100%; max-width: 21rem; display: flex; flex-direction: column; gap: 0.9rem; }
+#gate h1 { margin: 0; font-size: 1.7rem; color: #78f7df; }
+#gate label { font-size: 1.05rem; }
+#gate input[type=password], #gate input[type=text] {
+	width: 100%; box-sizing: border-box; padding: 0.75rem; font-size: 1.1rem; text-align: center;
+	color: #102532; background: #f5fcff; border: 2px solid #78f7df; border-radius: 0.6rem;
+}
+#gate button { padding: 0.75rem; font-size: 1.1rem; font-weight: 600; color: #102532; background: #ffcb6b; border: 0; border-radius: 0.6rem; }
+#gate button:disabled { opacity: 0.6; }
+#gate .show { font-size: 0.95rem; }
+#gate p { margin: 0; min-height: 1.4em; line-height: 1.4; }
+#gate [hidden] { display: none; }
+		</style>
+		<div id="gate">
+			<form id="gate-form">
+				<h1>Las Aventuras de Ana</h1>
+				<input type="text" name="username" autocomplete="username" value="ana-aventura" hidden>
+				<label for="gate-key">Escribe la contraseña para jugar</label>
+				<input id="gate-key" type="password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+				<label class="show"><input id="gate-show" type="checkbox"> Mostrar contraseña</label>
+				<button id="gate-go">Jugar</button>
+				<p id="gate-note" role="status"></p>
+			</form>
+		</div>
+		<script>
+// The game data is encrypted (AES-256-CTR + HMAC-SHA256). The key only exists in this page while it
+// is open: it is derived from what the player types. See encrypt_web.py.
+function openGame(engine, options) {
+	const DATA = {"salt": "7d9f4a8173c5110ca162a8871e4a4f6d", "iterations": 2000000, "check": "8af579bbfb28308eb9838e3a6d5efa8f0584a21f9c9d38b01789a88696e0176a", "engine": 32012415, "files": {"cover": {"url": "cover-bd5bc7680262.dat", "iv": "e3ecec375f22a02d0000000000000000", "mac": "bd5bc768026220f12bae288ea9f32a3c8eb85ffdeace304dfeae705d9eb7d8ca", "size": 745974}, "game": {"url": "game-8f51c63979d6.dat", "iv": "34d8dc1e9df7e5920000000000000000", "mac": "8f51c63979d6db48c7d94dc9b7d03560a733fb63a812788b73b241b259d6e4f1", "size": 20218680}}};
+	const gate = document.getElementById('gate');
+	const note = document.getElementById('gate-note');
+	const input = document.getElementById('gate-key');
+	const button = document.getElementById('gate-go');
+	const bytes = (hex) => Uint8Array.from(hex.match(/../g), (pair) => parseInt(pair, 16));
+	const text = (value) => new TextEncoder().encode(value);
+
+	async function unlock(password) {
+		const base = await crypto.subtle.importKey('raw', text(password.trim().normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+		const bits = await crypto.subtle.deriveBits(
+			{ name: 'PBKDF2', hash: 'SHA-512', salt: bytes(DATA.salt), iterations: DATA.iterations }, base, 512);
+		const keys = {
+			aes: await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-CTR', false, ['decrypt']),
+			mac: await crypto.subtle.importKey('raw', bits.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']),
+		};
+		return await crypto.subtle.verify('HMAC', keys.mac, bytes(DATA.check), text('acceso')) ? keys : null;
+	}
+
+	async function download(url, progress) {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				const response = await fetch(url);
+				if (!response.ok) {
+					throw new Error('HTTP ' + response.status);
+				}
+				const reader = response.body.getReader();
+				const parts = [];
+				let loaded = 0;
+				for (;;) {
+					const { done, value } = await reader.read();
+					if (done) {
+						break;
+					}
+					parts.push(value);
+					loaded += value.length;
+					progress(loaded);
+				}
+				return new Uint8Array(await new Blob(parts).arrayBuffer());
+			} catch (err) {
+				if (attempt === 4) {
+					throw new Error('No se ha podido descargar el juego. Comprueba la conexión y recarga la página.');
+				}
+				await new Promise((resolve) => { setTimeout(resolve, 1000 * attempt); });
+			}
+		}
+	}
+
+	async function open(keys, name, progress) {
+		const file = DATA.files[name];
+		const body = await download(file.url, progress);
+		const iv = bytes(file.iv);
+		const signed = new Uint8Array(iv.length + body.length);
+		signed.set(iv);
+		signed.set(body, iv.length);
+		if (!await crypto.subtle.verify('HMAC', keys.mac, bytes(file.mac), signed)) {
+			throw new Error('La descarga del juego está incompleta. Recarga la página.');
+		}
+		return crypto.subtle.decrypt({ name: 'AES-CTR', counter: iv, length: 64 }, keys.aes, body);
+	}
+
+	async function play(keys) {
+		const size = DATA.files.game.size;
+		let game = 0;
+		let engineLoaded = 0;
+		const report = () => options.onProgress(game + engineLoaded, size + DATA.engine);
+		const cover = open(keys, 'cover', () => {}).then((data) => {
+			const splash = document.getElementById('status-splash');
+			if (splash) {
+				splash.src = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+			}
+		}).catch(console.error);
+		engine.config.update({ onProgress: (loaded) => { engineLoaded = loaded; report(); } });
+		const [pack] = await Promise.all([
+			open(keys, 'game', (loaded) => { game = loaded; report(); }),
+			engine.init('index'),
+			cover,
+		]);
+		await engine.preloadFile(pack, 'index.pck');
+		return engine.start({ args: ['--main-pack', 'index.pck'] });
+	}
+
+	// Until the game is open, touches belong to the form and not to the automatic turn.
+	const hold = (event) => event.stopImmediatePropagation();
+	addEventListener('touchend', hold, { capture: true, passive: true });
+	document.getElementById('gate-show').addEventListener('change', (event) => {
+		input.type = event.target.checked ? 'text' : 'password';
+	});
+
+	return new Promise((resolve, reject) => {
+		document.getElementById('gate-form').addEventListener('submit', async (event) => {
+			event.preventDefault();
+			if (button.disabled) {
+				return;
+			}
+			button.disabled = true;
+			note.textContent = 'Comprobando…';
+			let keys = null;
+			try {
+				keys = await unlock(input.value);
+				note.textContent = keys ? '' : 'La contraseña no es correcta. Revisa las mayúsculas.';
+			} catch (err) {
+				console.error(err);
+				note.textContent = 'Este navegador no puede abrir el juego. Actualízalo o prueba con otro.';
+			}
+			button.disabled = false;
+			if (!keys) {
+				input.select();
+				return;
+			}
+			input.blur();
+			gate.remove();
+			removeEventListener('touchend', hold, { capture: true });
+			play(keys).then(resolve, reject);
+		});
+	});
+}
+		</script>
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		openGame(engine, {
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+			<style>
+#turn { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+	#turn {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 1.1rem;
+		padding: 2rem;
+		box-sizing: border-box;
+		background: #102532;
+		color: #f5fcff;
+		font-family: system-ui, 'Noto Sans', Arial, sans-serif;
+		text-align: center;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+}
+#turn svg { width: 7rem; height: 7rem; animation: turn 2.6s ease-in-out infinite; }
+#turn strong { font-size: 1.7rem; color: #78f7df; }
+#turn span { font-size: 1.05rem; line-height: 1.45; max-width: 20rem; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { #turn svg { animation: none; } }
+		</style>
+		<div id="turn" role="status">
+			<svg viewBox="0 0 100 100" fill="none" stroke="#78f7df" stroke-width="4" aria-hidden="true">
+				<rect x="28" y="8" width="44" height="84" rx="8"/>
+				<path d="M44 82h12" stroke-linecap="round"/>
+			</svg>
+			<strong id="turn-title"></strong>
+			<span id="turn-help"></span>
+		</div>
+		<script>
+// Phones play in landscape. Where the browser can lock the screen (Android), the first touch
+// goes full screen and turns it. Elsewhere (iPhone, iPad) the notice asks to turn the device.
+(function () {
+	const touch = matchMedia('(pointer: coarse)');
+	const upright = matchMedia('(orientation: portrait)');
+	const page = document.documentElement;
+	const device = Math.min(screen.width, screen.height) >= 600 ? 'la tableta' : 'el móvil';
+	let canLock = Boolean(page.requestFullscreen && screen.orientation && screen.orientation.lock);
+	let tried = false;
+	let busy = false;
+
+	function write() {
+		document.getElementById('turn-title').textContent = canLock ? 'Toca la pantalla' : 'Gira ' + device;
+		document.getElementById('turn-help').textContent = canLock
+			? 'El juego se pondrá en horizontal.'
+			: 'El juego se ve en horizontal. Si no gira, desactiva el bloqueo de rotación.';
+	}
+
+	async function turn() {
+		// After leaving full screen on purpose, ask again only if the device is upright.
+		if (!canLock || busy || !touch.matches || (tried && !upright.matches)) {
+			return;
+		}
+		tried = true;
+		busy = true;
+		try {
+			if (!document.fullscreenElement) {
+				await page.requestFullscreen({ navigationUI: 'hide' });
+			}
+			await screen.orientation.lock('landscape');
+		} catch (err) {
+			canLock = false;
+			write();
+			console.info('Giro automático no disponible:', err.name);
+		}
+		busy = false;
+	}
+
+	write();
+	addEventListener('touchend', turn, { capture: true, passive: true });
+}());
+		</script>
+	</body>
+</html>
+
